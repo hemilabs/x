@@ -53,6 +53,7 @@ func buildReshareFixture(t *testing.T) *reshareFixture {
 	kgR1 := make([]*tss.Message, n)
 	for i := 0; i < n; i++ {
 		params := tss.NewParameters(tss.S256(), oldCtx, oldPIDs[i], n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		st, out, err := keygen.Round1(context.Background(), params, preParamsOld[i])
 		if err != nil {
 			t.Fatalf("keygen Round1[%d]: %v", i, err)
@@ -117,6 +118,7 @@ func buildReshareFixture(t *testing.T) *reshareFixture {
 
 	for i := 0; i < n; i++ {
 		params := tss.NewReSharingParameters(tss.S256(), oldCtx, newCtx, oldPIDs[i], n, threshold, n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		params.SetNoProofDLN()
 		params.SetNoProofMod()
 		params.SetNoProofFac()
@@ -131,6 +133,7 @@ func buildReshareFixture(t *testing.T) *reshareFixture {
 	}
 	for i := 0; i < n; i++ {
 		params := tss.NewReSharingParameters(tss.S256(), oldCtx, newCtx, newPIDs[i], n, threshold, n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		params.SetNoProofDLN()
 		params.SetNoProofMod()
 		params.SetNoProofFac()
@@ -405,6 +408,7 @@ func buildReshareFixtureWithFacProof(t *testing.T) *reshareFixture {
 	kgR1 := make([]*tss.Message, n)
 	for i := 0; i < n; i++ {
 		params := tss.NewParameters(tss.S256(), oldCtx, oldPIDs[i], n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		st, out, err := keygen.Round1(context.Background(), params, preParamsOld[i])
 		if err != nil {
 			t.Fatalf("keygen Round1[%d]: %v", i, err)
@@ -465,6 +469,7 @@ func buildReshareFixtureWithFacProof(t *testing.T) *reshareFixture {
 
 	for i := 0; i < n; i++ {
 		params := tss.NewReSharingParameters(tss.S256(), oldCtx, newCtx, oldPIDs[i], n, threshold, n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		params.SetNoProofDLN()
 		params.SetNoProofMod()
 		// FacProof enabled (no SetNoProofFac call)
@@ -479,6 +484,7 @@ func buildReshareFixtureWithFacProof(t *testing.T) *reshareFixture {
 	}
 	for i := 0; i < n; i++ {
 		params := tss.NewReSharingParameters(tss.S256(), oldCtx, newCtx, newPIDs[i], n, threshold, n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		params.SetNoProofDLN()
 		params.SetNoProofMod()
 		// FacProof enabled
@@ -620,6 +626,7 @@ func TestReshareRound2RejectsECDSAPubMismatch(t *testing.T) {
 	kgR1 := make([]*tss.Message, n)
 	for i := 0; i < n; i++ {
 		params := tss.NewParameters(tss.S256(), oldCtx, oldPIDs[i], n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		st, out, err := keygen.Round1(context.Background(), params, preParamsOld[i])
 		if err != nil {
 			t.Fatalf("keygen Round1[%d]: %v", i, err)
@@ -680,6 +687,7 @@ func TestReshareRound2RejectsECDSAPubMismatch(t *testing.T) {
 
 	for i := 0; i < n; i++ {
 		params := tss.NewReSharingParameters(tss.S256(), oldCtx, newCtx, oldPIDs[i], n, threshold, n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		params.SetNoProofDLN()
 		params.SetNoProofMod()
 		params.SetNoProofFac()
@@ -694,6 +702,7 @@ func TestReshareRound2RejectsECDSAPubMismatch(t *testing.T) {
 	}
 	for i := 0; i < n; i++ {
 		params := tss.NewReSharingParameters(tss.S256(), oldCtx, newCtx, newPIDs[i], n, threshold, n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		params.SetNoProofDLN()
 		params.SetNoProofMod()
 		params.SetNoProofFac()
@@ -722,6 +731,7 @@ func TestReshareRound2RejectsECDSAPubMismatch(t *testing.T) {
 			ECDSAPub:    fakePoint,
 			VCommitment: origContent.VCommitment,
 			SSID:        origContent.SSID,
+			KeyHash:     origContent.KeyHash,
 		},
 	}
 
@@ -755,6 +765,7 @@ func TestReshareRound2RejectsNilECDSAPub(t *testing.T) {
 			ECDSAPub:    nil,
 			VCommitment: origContent.VCommitment,
 			SSID:        origContent.SSID,
+			KeyHash:     origContent.KeyHash,
 		},
 	}
 
@@ -798,10 +809,12 @@ func TestReshareRound2RejectsSSIDMismatch(t *testing.T) {
 	if !strings.Contains(err.Error(), "ssid mismatch") {
 		t.Fatalf("expected 'ssid mismatch' error, got: %v", err)
 	}
-	// Slot 0 can be the wrong party, so the mismatch names no culprit.
+	// The SSID does not match the key hash of party 1, so party 1 is
+	// the culprit.
 	tssErr := &tss.Error{}
-	if !errors.As(err, &tssErr) || len(tssErr.Culprits()) != 0 {
-		t.Fatalf("expected a *tss.Error with no culprits, got: %v", err)
+	if !errors.As(err, &tssErr) || len(tssErr.Culprits()) != 1 ||
+		tssErr.Culprits()[0].KeyInt().Cmp(fix.oldPIDs[1].KeyInt()) != 0 {
+		t.Fatalf("expected a *tss.Error that names party 1, got: %v", err)
 	}
 }
 
@@ -851,6 +864,7 @@ func setupThroughRound1ForRound2(t *testing.T) *round2SetupFixture {
 	kgR1 := make([]*tss.Message, n)
 	for i := 0; i < n; i++ {
 		params := tss.NewParameters(tss.S256(), oldCtx, oldPIDs[i], n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		st, out, err := keygen.Round1(context.Background(), params, preParamsOld[i])
 		if err != nil {
 			t.Fatalf("keygen Round1[%d]: %v", i, err)
@@ -913,6 +927,7 @@ func setupThroughRound1ForRound2(t *testing.T) *round2SetupFixture {
 
 	for i := 0; i < n; i++ {
 		params := tss.NewReSharingParameters(tss.S256(), oldCtx, newCtx, oldPIDs[i], n, threshold, n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		params.SetNoProofDLN()
 		params.SetNoProofMod()
 		params.SetNoProofFac()
@@ -932,6 +947,7 @@ func setupThroughRound1ForRound2(t *testing.T) *round2SetupFixture {
 			continue
 		}
 		params := tss.NewReSharingParameters(tss.S256(), oldCtx, newCtx, newPIDs[i], n, threshold, n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		params.SetNoProofDLN()
 		params.SetNoProofMod()
 		params.SetNoProofFac()
@@ -968,17 +984,28 @@ func corruptR1(msgs []*tss.Message, j int, ssid []byte, pub *crypto.ECPoint) []*
 }
 
 // TestReshareRound2CulpritsFromDualParty checks that a party in both
-// committees names the old party that sends a wrong SSID or public key,
-// and that a party only in the new committee names no culprit.
+// committees names the old party that sends another key hash or a wrong
+// public key, and that a party only in the new committee names no
+// culprit.  The SSID of the other key hash is correct for that hash, so
+// only the old key data shows which party is wrong.
 func TestReshareRound2CulpritsFromDualParty(t *testing.T) {
 	fix := setupThroughRound1ForRound2(t)
 	fakePub := crypto.ScalarBaseMult(tss.S256(), big.NewInt(42))
+
+	otherHash := []byte("other-key-hash")
+	st := fix.newStates[0]
+	otherSSID, err := reshareSSID(st.params, st.temp, 1, otherHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyHashMsgs := corruptR1(fix.oldR1Msgs, 2, otherSSID, nil)
+	keyHashMsgs[2].Content.(*DGRound1Message).KeyHash = otherHash
 
 	tests := []struct {
 		name string
 		msgs []*tss.Message
 	}{
-		{"ssid", corruptR1(fix.oldR1Msgs, 2, []byte("wrong-ssid-value"), nil)},
+		{"key hash", keyHashMsgs},
 		{"pub", corruptR1(fix.oldR1Msgs, 2, nil, fakePub)},
 	}
 	for _, tt := range tests {
@@ -1005,5 +1032,25 @@ func TestReshareRound2CulpritsFromDualParty(t *testing.T) {
 				t.Fatalf("new-only party: got culprits %v, want none", tssErr.Culprits())
 			}
 		})
+	}
+}
+
+// TestReshareRound2RejectsOtherCeremony gives a new party the round 1
+// messages of a ceremony with another ceremony ID.  The new party
+// computes its own SSID, so it must reject them.
+func TestReshareRound2RejectsOtherCeremony(t *testing.T) {
+	fix := buildReshareFixture(t)
+	oldCtx := tss.NewPeerContext(fix.oldPIDs)
+	newCtx := tss.NewPeerContext(fix.newPIDs)
+	params := tss.NewReSharingParameters(tss.S256(), oldCtx, newCtx, fix.newPIDs[0],
+		fix.n, fix.threshold, fix.n, fix.threshold)
+	params.SetCeremonyID([]byte("other-ceremony"))
+	st, _, err := ReshareRound1(params, keygen.NewLocalPartySaveData(fix.n), keygen.LocalPreParams{})
+	if err != nil {
+		t.Fatalf("ReshareRound1: %v", err)
+	}
+	_, err = ReshareRound2(st, fix.oldR1Msgs)
+	if err == nil || !strings.Contains(err.Error(), "ssid mismatch") {
+		t.Fatalf("ReshareRound2 error = %v, want ssid mismatch", err)
 	}
 }
