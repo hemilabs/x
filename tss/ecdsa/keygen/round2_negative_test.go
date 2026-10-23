@@ -52,6 +52,7 @@ func setupRound1Fixture(t *testing.T, proofs bool) *round1Fixture {
 	allR1 := make([]*tss.Message, n)
 	for i := 0; i < n; i++ {
 		params := tss.NewParameters(tss.S256(), peerCtx, pIDs[i], n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		if !proofs {
 			params.SetNoProofDLN()
 			params.SetNoProofMod()
