@@ -91,7 +91,8 @@ func ReshareRound1(params *tss.ReSharingParameters, input *keygen.LocalPartySave
 	state := &ReshareState{params: params, input: input, save: &save, temp: *temp}
 
 	// Every party computes the SSID.  The old committee binds its
-	// commitment to it, and the new committee checks it in Round 4.
+	// commitment to it, and the new committee checks it in Round 4.  The
+	// new committee also binds its Round 5 confirmation to it.
 	ssid, err := getReshareSSID(params, &state.temp)
 	if err != nil {
 		return nil, nil, fmt.Errorf("round 1 SSID: %w", err)
@@ -185,12 +186,6 @@ func ReshareRound2(state *ReshareState, r1Msgs []*tss.Message) (*ReshareRoundOut
 		return nil, tss.NewError(errors.New("eddsa pub key mismatch"), TaskName, 2,
 			params.PartyID(), culprits...)
 	}
-
-	ssid, err := getReshareSSID(params, &state.temp)
-	if err != nil {
-		return nil, fmt.Errorf("round 2 SSID: %w", err)
-	}
-	state.temp.ssid = ssid
 
 	Pi := params.PartyID()
 	i := newIndex(params)
