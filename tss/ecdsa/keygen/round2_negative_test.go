@@ -5,7 +5,6 @@
 package keygen
 
 import (
-	"context"
 	"math/big"
 	"runtime"
 	"strings"
@@ -108,7 +107,7 @@ func cloneR1MsgContent(msg *tss.Message) *tss.Message {
 // identifies the correct culprit party.
 func expectRound2Error(t *testing.T, fix *round1Fixture, msgs []*tss.Message, wantErrSubstr string, wantCulpritIdx int) {
 	t.Helper()
-	_, err := Round2(context.Background(), fix.states[0], msgs)
+	_, err := Round2(t.Context(), fix.states[0], msgs)
 	if err == nil {
 		t.Fatalf("expected error containing %q, got nil", wantErrSubstr)
 	}
