@@ -1036,16 +1036,16 @@ func TestReshareConfirmQuorum(t *testing.T) {
 		f(&c)
 		return &tss.Message{From: m.From, Content: &c}
 	}
-	stale := edit(r5[1], func(c *DGRound5Message) {
-		c.VCommitments[0] = new(big.Int).Add(c.VCommitments[0], big.NewInt(1))
-	})
-	otherKey := edit(r5[1], func(c *DGRound5Message) {
-		c.ECDSAPub = crypto.ScalarBaseMult(tss.S256(), big.NewInt(2))
-	})
-	noDigest := edit(r5[1], func(c *DGRound5Message) { c.Digest = nil })
-	foreign := &tss.Message{From: r5[0].From, Content: r5[2].Content}
+	last := r5[2]
+	only := func(m *tss.Message) []*tss.Message { return []*tss.Message{nil, nil, m} }
+	noDigest := func(m *tss.Message) *tss.Message {
+		return edit(m, func(c *DGRound5Message) { c.Digest = nil })
+	}
 
 	// The checks run in order: ReshareConfirm keeps earlier messages.
+	// After "t+1", slots 0 and 1 hold valid confirmations, so each
+	// reject case puts a bad message in the last slot, where a good one
+	// would reach the quorum.
 	steps := []struct {
 		name string
 		msgs []*tss.Message
@@ -1053,12 +1053,22 @@ func TestReshareConfirmQuorum(t *testing.T) {
 	}{
 		{"none", []*tss.Message{nil, nil, nil}, false},
 		{"one", []*tss.Message{r5[0], nil, nil}, false},
-		{"stale commitments", []*tss.Message{nil, stale, nil}, false},
-		{"other key", []*tss.Message{nil, otherKey, nil}, false},
-		{"no digest", []*tss.Message{nil, noDigest, nil}, false},
-		{"wrong sender", []*tss.Message{nil, nil, foreign}, false},
 		{"t+1", []*tss.Message{nil, r5[1], nil}, false},
-		{"2t+1", []*tss.Message{nil, nil, r5[2]}, true},
+		{"stale commitments", only(edit(last, func(c *DGRound5Message) {
+			c.VCommitments[0] = new(big.Int).Add(c.VCommitments[0], big.NewInt(1))
+		})), false},
+		{"other key", only(edit(last, func(c *DGRound5Message) {
+			c.ECDSAPub = crypto.ScalarBaseMult(tss.S256(), big.NewInt(2))
+		})), false},
+		{"other digest", only(edit(last, func(c *DGRound5Message) {
+			c.Digest = append([]byte(nil), c.Digest...)
+			c.Digest[0] ^= 1
+		})), false},
+		{"no digest", only(noDigest(last)), false},
+		{"wrong sender", only(&tss.Message{From: r5[0].From, Content: last.Content}), false},
+		// Equal empty digests must not count as a quorum.
+		{"no digest in all", []*tss.Message{noDigest(r5[0]), noDigest(r5[1]), noDigest(last)}, false},
+		{"2t+1", r5, true},
 	}
 	for _, s := range steps {
 		ok, err := ReshareConfirm(fix.oldStates[0], s.msgs)

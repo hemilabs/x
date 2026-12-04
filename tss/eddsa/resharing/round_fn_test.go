@@ -169,9 +169,19 @@ func TestRoundFnEdDSAReshareAndSign(t *testing.T) {
 		msgs[newN-1] = m
 		return msgs
 	}
+	noDigest := func(m *tss.Message) *tss.Message {
+		return edit(m, func(c *DGRound5Message) { c.Digest = nil })
+	}
+	noDigestAll := make([]*tss.Message, newN)
+	for j, m := range r5Msgs {
+		noDigestAll[j] = noDigest(m)
+	}
 	partial := make([]*tss.Message, newN)
 	copy(partial, r5Msgs[:newN-1])
 	// The checks run in order: ReshareConfirm keeps earlier messages.
+	// After "t+1", all but the last slot hold valid confirmations, so
+	// each reject case puts a bad message in the last slot, where a good
+	// one would reach the quorum.
 	steps := []struct {
 		name string
 		msgs []*tss.Message
@@ -183,8 +193,14 @@ func TestRoundFnEdDSAReshareAndSign(t *testing.T) {
 		{"other key", only(edit(last, func(c *DGRound5Message) {
 			c.EDDSAPub = crypto.ScalarBaseMult(tss.Edwards(), big.NewInt(2))
 		}))},
-		{"no digest", only(edit(last, func(c *DGRound5Message) { c.Digest = nil }))},
+		{"other digest", only(edit(last, func(c *DGRound5Message) {
+			c.Digest = append([]byte(nil), c.Digest...)
+			c.Digest[0] ^= 1
+		}))},
+		{"no digest", only(noDigest(last))},
 		{"wrong sender", only(&tss.Message{From: r5Msgs[0].From, Content: last.Content})},
+		// Equal empty digests must not count as a quorum.
+		{"no digest in all", noDigestAll},
 	}
 	for _, s := range steps {
 		if ok, err := ReshareConfirm(oldStates[0], s.msgs); err != nil || ok {
