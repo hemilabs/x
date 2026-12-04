@@ -347,12 +347,21 @@ func ReshareRound5(state *ReshareState, r4AckMsgs []*tss.Message) (*ReshareRound
 	if state.params.IsNewCommittee() {
 		// All new parties must have received the same broadcasts.  A
 		// mismatch does not show who equivocated, so name no culprit.
+		// Range over the new parties, not r4AckMsgs, so that a nil or
+		// short r4AckMsgs does not skip the check.
 		i := newIndex(state.params)
-		for j, msg := range r4AckMsgs {
+		for j, Pj := range state.params.NewParties().IDs() {
 			if j == i {
 				continue
 			}
-			r4msg := msg.Content.(*DGRound4Message)
+			var r4msg *DGRound4Message
+			if j < len(r4AckMsgs) && r4AckMsgs[j] != nil {
+				r4msg, _ = r4AckMsgs[j].Content.(*DGRound4Message)
+			}
+			if !r4msg.ValidateBasic() {
+				return nil, tss.NewError(errors.New("missing or invalid round 4 echo"),
+					TaskName, 5, state.params.PartyID(), Pj)
+			}
 			if !bytes.Equal(r4msg.Echo, state.temp.echo) {
 				return nil, tss.NewError(errors.New("broadcast echo mismatch"),
 					TaskName, 5, state.params.PartyID())

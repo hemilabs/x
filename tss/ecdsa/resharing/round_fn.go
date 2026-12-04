@@ -621,11 +621,20 @@ func ReshareRound5(state *ReshareState, r4P2P, r4Bcast []*tss.Message) (*Reshare
 	if params.IsNewCommittee() {
 		// All new parties must have received the same broadcasts.  A
 		// mismatch does not show who equivocated, so name no culprit.
-		for j, msg := range r4Bcast {
+		// Check the merged store, so that a nil or short r4Bcast does
+		// not skip the check.
+		for j, msg := range temp.dgRound4Message2s {
 			if j == i {
 				continue
 			}
-			r4msg2 := msg.Content.(*DGRound4Message2)
+			var r4msg2 *DGRound4Message2
+			if msg != nil {
+				r4msg2, _ = msg.Content.(*DGRound4Message2)
+			}
+			if !r4msg2.ValidateBasic() {
+				return nil, tss.NewError(errors.New("missing or invalid round 4 echo"),
+					TaskName, 5, Pi, params.NewParties().IDs()[j])
+			}
 			if !bytes.Equal(r4msg2.Echo, temp.echo) {
 				return nil, tss.NewError(errors.New("broadcast echo mismatch"), TaskName, 5, Pi)
 			}

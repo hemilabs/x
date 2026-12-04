@@ -959,3 +959,73 @@ func TestReshareRound5RejectsEquivocatedRound1(t *testing.T) {
 		t.Fatalf("ReshareRound5 error = %v, want echo mismatch", err)
 	}
 }
+
+// TestReshareRound4EchoCoversRound2 runs ReshareRound4 itself on a new
+// party that received a different round 2 broadcast from new party 2.
+// The other new parties must see a different echo in Round 5.
+func TestReshareRound4EchoCoversRound2(t *testing.T) {
+	fix := setupThroughRound3(t)
+	n := reshareN
+
+	// New party 1 gets party 2's broadcast with H1 and H2 swapped.  The
+	// values pass the Round 4 checks, because the fixture skips proofs.
+	view := copyR2Msg1Slice(fix.NewR2Msg1s)
+	view[2] = cloneDGRound2Message1(fix.NewR2Msg1s[2])
+	c := view[2].Content.(*DGRound2Message1)
+	c.H1, c.H2 = c.H2, c.H1
+
+	r4P2P := make([][]*tss.Message, n)
+	r4Bcast := make([]*tss.Message, n)
+	for i := range r4P2P {
+		r4P2P[i] = make([]*tss.Message, n)
+	}
+	for i := 0; i < n; i++ {
+		r2 := fix.NewR2Msg1s
+		if i == 1 {
+			r2 = view
+		}
+		out, err := ReshareRound4(t.Context(), fix.NewStates[i], r2, fix.OldR3P2P[i], fix.OldR3Bcast)
+		if err != nil {
+			t.Fatalf("ReshareRound4(new)[%d]: %v", i, err)
+		}
+		for _, msg := range out.Messages {
+			switch msg.Content.(type) {
+			case *DGRound4Message1:
+				for _, to := range msg.To {
+					r4P2P[to.Index][i] = msg
+				}
+			case *DGRound4Message2:
+				r4Bcast[i] = msg
+			}
+		}
+	}
+
+	_, err := ReshareRound5(fix.NewStates[0], r4P2P[0], r4Bcast)
+	if err == nil || !strings.Contains(err.Error(), "echo mismatch") {
+		t.Fatalf("ReshareRound5 error = %v, want echo mismatch", err)
+	}
+}
+
+// TestReshareRound5RejectsMissingEcho checks that Round 5 does not skip
+// the echo check when the round 4 broadcasts are nil or missing.
+func TestReshareRound5RejectsMissingEcho(t *testing.T) {
+	fix := buildReshareFixture(t)
+	partial := make([]*tss.Message, fix.n)
+	copy(partial, fix.newR4Bcast)
+	partial[2] = nil
+
+	for _, tt := range []struct {
+		name  string
+		bcast []*tss.Message
+	}{
+		{"nil", nil},
+		{"one missing", partial},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := ReshareRound5(fix.newStates[0], fix.newR4P2P[0], tt.bcast)
+			if err == nil || !strings.Contains(err.Error(), "round 4 echo") {
+				t.Fatalf("ReshareRound5 error = %v, want missing round 4 echo", err)
+			}
+		})
+	}
+}

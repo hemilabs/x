@@ -150,6 +150,14 @@ func TestRoundFnEdDSAReshareAndSign(t *testing.T) {
 		t.Fatalf("ReshareRound5 with equivocated round 1: %v, want echo mismatch", err)
 	}
 
+	// --- A nil or short r4Msgs must not skip the echo check ---
+	for _, msgs := range [][]*tss.Message{nil, r4Msgs[:1]} {
+		if _, err := ReshareRound5(newStates[0], msgs); err == nil ||
+			!strings.Contains(err.Error(), "round 4 echo") {
+			t.Fatalf("ReshareRound5 with %d round 4 messages: %v, want missing round 4 echo", len(msgs), err)
+		}
+	}
+
 	// --- Reshare Round 5 (save) ---
 	newSaves := make([]keygen.LocalPartySaveData, newN)
 	for i := 0; i < newN; i++ {
