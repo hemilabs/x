@@ -28,6 +28,7 @@ func runKeygenForReshare(t *testing.T) ([]keygen.LocalPartySaveData, tss.SortedP
 	r1 := make([]*tss.Message, n)
 	for i := 0; i < n; i++ {
 		params := tss.NewParameters(tss.Edwards(), peerCtx, pIDs[i], n, threshold)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		st, out, err := keygen.Round1(params)
 		if err != nil {
 			t.Fatalf("keygen Round1[%d]: %v", i, err)
@@ -90,6 +91,7 @@ func TestReshareRound2InvalidR1Message(t *testing.T) {
 	for i := 0; i < oldN; i++ {
 		params := tss.NewReSharingParameters(
 			tss.Edwards(), oldCtx, newCtx, oldPIDs[i], oldN, 1, newN, 1)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		st, out, err := ReshareRound1(params, &saves[i])
 		if err != nil {
 			t.Fatalf("ReshareRound1[%d]: %v", i, err)
@@ -103,6 +105,7 @@ func TestReshareRound2InvalidR1Message(t *testing.T) {
 	// New committee party
 	params := tss.NewReSharingParameters(
 		tss.Edwards(), oldCtx, newCtx, newPIDs[0], oldN, 1, newN, 1)
+	params.SetCeremonyID([]byte("test-ceremony"))
 	st, _, err := ReshareRound1(params, nil)
 	if err != nil {
 		t.Fatalf("ReshareRound1 new: %v", err)
@@ -137,6 +140,7 @@ func TestReshareRound2PubKeyMismatch(t *testing.T) {
 	for i := 0; i < oldN; i++ {
 		params := tss.NewReSharingParameters(
 			tss.Edwards(), oldCtx, newCtx, oldPIDs[i], oldN, 1, newN, 1)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		_, out, err := ReshareRound1(params, &saves[i])
 		if err != nil {
 			t.Fatalf("ReshareRound1[%d]: %v", i, err)
@@ -149,6 +153,7 @@ func TestReshareRound2PubKeyMismatch(t *testing.T) {
 	// New party
 	params := tss.NewReSharingParameters(
 		tss.Edwards(), oldCtx, newCtx, newPIDs[0], oldN, 1, newN, 1)
+	params.SetCeremonyID([]byte("test-ceremony"))
 	st, _, err := ReshareRound1(params, nil)
 	if err != nil {
 		t.Fatalf("ReshareRound1 new: %v", err)
@@ -185,6 +190,7 @@ func TestReshareRound4RejectsOtherSession(t *testing.T) {
 	for i := 0; i < oldN; i++ {
 		params := tss.NewReSharingParameters(
 			tss.Edwards(), oldCtx, newCtx, oldPIDs[i], oldN, 1, newN, 1)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		params.SetSSIDNonce(1)
 		st, out, err := ReshareRound1(params, &saves[i])
 		if err != nil {
@@ -210,6 +216,7 @@ func TestReshareRound4RejectsOtherSession(t *testing.T) {
 	// Retry with nonce 2: new party 0 receives the old messages.
 	params := tss.NewReSharingParameters(
 		tss.Edwards(), oldCtx, newCtx, newPIDs[0], oldN, 1, newN, 1)
+	params.SetCeremonyID([]byte("test-ceremony"))
 	params.SetSSIDNonce(2)
 	st, _, err := ReshareRound1(params, nil)
 	if err != nil {
@@ -252,6 +259,7 @@ func TestReshareRound2PubKeyMismatchCulprit(t *testing.T) {
 	for i := 0; i < oldN; i++ {
 		params := tss.NewReSharingParameters(
 			tss.Edwards(), oldCtx, newCtx, oldPIDs[i], oldN, 1, newN, 1)
+		params.SetCeremonyID([]byte("test-ceremony"))
 		st, out, err := ReshareRound1(params, &saves[i])
 		if err != nil {
 			t.Fatalf("ReshareRound1[%d]: %v", i, err)
