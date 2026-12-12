@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/hemilabs/x/tss/v3/crypto/mta"
+	"github.com/hemilabs/x/tss/v3/ecdsa/keygen"
 	"github.com/hemilabs/x/tss/v3/tss"
 )
 
@@ -69,6 +70,28 @@ func TestSignRound1RejectsMessageEqualToN(t *testing.T) {
 		t.Fatalf("unexpected error for msg == N+1: %v", err)
 	}
 	t.Logf("correctly rejected msg == N+1: %v", err)
+}
+
+// TestSignRound1RejectsBadMessageInput verifies that SignRound1 returns
+// an error for a nil message or a fullBytesLen that cannot hold the
+// message.
+func TestSignRound1RejectsBadMessageInput(t *testing.T) {
+	pIDs, peerCtx := setupPartyIDs()
+	params := tss.NewParameters(tss.S256(), peerCtx, pIDs[0], testN, testThreshold)
+	msg := new(big.Int).Lsh(big.NewInt(1), 255) // 32 bytes
+	for _, tc := range []struct {
+		name         string
+		msg          *big.Int
+		fullBytesLen int
+	}{
+		{"nil message", nil, 32},
+		{"negative fullBytesLen", msg, -1},
+		{"fullBytesLen too small", msg, 31},
+	} {
+		if _, _, err := SignRound1(params, keygen.LocalPartySaveData{}, tc.msg, nil, tc.fullBytesLen); err == nil {
+			t.Fatalf("%s: expected an error", tc.name)
+		}
+	}
 }
 
 // TestSignRound1RejectsKeyCountMismatch verifies that SignRound1 rejects
@@ -147,8 +170,8 @@ func TestSignRound2RejectsInvalidPeerMessage(t *testing.T) {
 		}
 
 		_, err := SignRound2(t.Context(), f.States[0], corruptP2P[0], f.R1Bcast)
-		if err == nil || !strings.Contains(err.Error(), "invalid round 1 message") {
-			t.Fatalf("%s: expected 'invalid round 1 message', got: %v", field, err)
+		if err == nil || !strings.Contains(err.Error(), "invalid message from party 1") {
+			t.Fatalf("%s: expected 'invalid message from party 1', got: %v", field, err)
 		}
 		requireCulprit(t, err, 1)
 	}
