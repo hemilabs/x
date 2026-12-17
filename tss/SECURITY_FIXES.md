@@ -6,7 +6,7 @@ in the v3 channel-free round function architecture.
 
 Each section names the problem, the fix and the files.
 
-The v2 base had 260 annotations across 88 files — the difference is
+The v2 base had 260 fix annotations across 88 files — the difference is
 that v3 deleted the channel-based `Party`/`Round`/`BaseUpdate` API
 entirely, eliminating the attack surface those fixes protected.
 
